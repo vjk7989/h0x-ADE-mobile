@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide Icon;
@@ -80,8 +81,11 @@ class ScanScreen extends ConsumerStatefulWidget {
     super.key,
     this.camera = _liveCamera,
     this.pair = _realPair,
+    this.initialLink,
   });
 
+  /// A pairing link that arrived by deep link: it opens the confirm sheet.
+  final String? initialLink;
   final ScanCamera camera;
   final PanelPairer pair;
 
@@ -97,12 +101,31 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   String? _lastRaw;
   int _cameraKey = 0;
 
-  void _onCode(String raw) {
+  @override
+  void initState() {
+    super.initState();
+    final first = widget.initialLink;
+    if (first != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onCode(first, decoded: true));
+    }
+  }
+
+  /// A pairing link from the clipboard goes the same way as a scanned QR.
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    _lastRaw = null;
+    _onCode(data?.text ?? '');
+  }
+
+  void _onCode(String raw, {bool decoded = false}) {
     if (_asking || _pairing || raw == _lastRaw || !mounted) return;
     _lastRaw = raw;
     final PanelLink link;
     try {
-      link = parsePanelLink(raw);
+      // A deep link's `link` is already decoded once by the router: parse it
+      // as a panel link only, so a nested hyperox:// layer is refused.
+      link = decoded ? parsePanelLink(raw) : parseAppLink(raw);
     } on PanelLinkException catch (e) {
       setState(() => _error = explainScan(raw, e));
       return;
@@ -295,6 +318,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: body,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+              child: HxButton(
+                label: 'Paste link',
+                kind: HxButtonKind.secondary,
+                onPressed: _paste,
               ),
             ),
             Padding(
