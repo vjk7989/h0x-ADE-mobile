@@ -45,6 +45,34 @@ String? redirectFor({
   return open.contains(location) ? null : '/sign-in';
 }
 
+/// Where a `hyperox://pair?link=...` deep link goes: the scan screen, which
+/// asks the person to confirm before pairing. Flutter may hand the router the
+/// full URI or only its query (the host is not a path), so any `link` query
+/// on a hyperox URI or on the root counts. Null for every other location.
+String? deepLinkTarget(Uri uri) {
+  final String? link;
+  try {
+    link = uri.queryParameters['link'];
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
+  if (link == null || link.isEmpty) return null;
+  final fromApp = uri.scheme == 'hyperox' && uri.host == 'pair';
+  final bare = uri.scheme.isEmpty && (uri.path.isEmpty || uri.path == '/' || uri.path == '/pair');
+  if (!fromApp && !bare) return null;
+  return Uri(path: '/machines/scan', queryParameters: {'link': link}).toString();
+}
+
+String? _linkParam(Uri uri) {
+  try {
+    return uri.queryParameters['link'];
+  } on FormatException {
+    return null;
+  }
+}
+
 /// The route of one agent screen. Ids are encoded: a machine id or terminal
 /// may hold `/`, `%` or spaces; go_router hands them back decoded.
 String agentRoute(String machineId, String terminal) =>
@@ -58,11 +86,13 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/',
     refreshListenable: refresh,
-    redirect: (context, state) => redirectFor(
-      location: state.uri.path,
-      signedIn: ref.read(signedInProvider),
-      sshMachines: ref.read(sshMachineCountProvider),
-    ),
+    redirect: (context, state) =>
+        deepLinkTarget(state.uri) ??
+        redirectFor(
+          location: state.uri.path,
+          signedIn: ref.read(signedInProvider),
+          sshMachines: ref.read(sshMachineCountProvider),
+        ),
     routes: [
       GoRoute(path: '/', builder: (_, _) => const SignInScreen()),
       GoRoute(path: '/sign-in', builder: (_, _) => const SignInScreen()),
@@ -73,9 +103,16 @@ final routerProvider = Provider<GoRouter>((ref) {
             HxSharedAxisPage(key: state.pageKey, child: const AddMachineScreen()),
       ),
       GoRoute(
+        path: '/pair',
+        redirect: (_, state) => deepLinkTarget(state.uri) ?? '/machines/scan',
+      ),
+      GoRoute(
         path: '/machines/scan',
         pageBuilder: (_, state) =>
-            HxSharedAxisPage(key: state.pageKey, child: const ScanScreen()),
+            HxSharedAxisPage(
+          key: state.pageKey,
+          child: ScanScreen(initialLink: _linkParam(state.uri)),
+        ),
       ),
       GoRoute(
         path: '/settings/theme',

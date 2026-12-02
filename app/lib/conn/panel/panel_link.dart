@@ -73,6 +73,29 @@ PanelLink parsePanelLink(String raw) {
   return PanelLink(baseUrl: base.toString(), code: code, fp: fp);
 }
 
+/// Parses a pasted or deep-linked string: either a panel link, or
+/// `hyperox://pair?link=<percent-encoded panel link>` (the inner link is
+/// decoded and parsed by [parsePanelLink]). Throws [PanelLinkException].
+PanelLink parseAppLink(String raw) {
+  final text = raw.trim();
+  if (text.toLowerCase().startsWith('hyperox:')) {
+    final String? inner;
+    try {
+      final u = Uri.parse(text);
+      inner = u.host.toLowerCase() == 'pair' ? u.queryParameters['link'] : null;
+    } on FormatException {
+      throw const PanelLinkException(PanelLinkError.malformed);
+    } on ArgumentError {
+      throw const PanelLinkException(PanelLinkError.malformed);
+    }
+    if (inner == null || inner.isEmpty) {
+      throw const PanelLinkException(PanelLinkError.malformed);
+    }
+    return parsePanelLink(inner);
+  }
+  return parsePanelLink(text);
+}
+
 /// True for an IP literal in 10/8, 172.16/12, 192.168/16, 100.64/10 or the
 /// IPv6 ULA range fc00::/7. Host names and everything else are false.
 bool isPrivateIp(String host) {
