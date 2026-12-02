@@ -20,6 +20,7 @@ class _Dest {
 }
 
 const _dests = [
+  _Dest('Sessions', '/sessions', Icons.terminal),
   _Dest('Inbox', '/inbox', Icons.inbox_outlined),
   _Dest('Machines', '/machines', Icons.computer_outlined),
   _Dest('Spaces', '/spaces', Icons.dashboard_outlined),

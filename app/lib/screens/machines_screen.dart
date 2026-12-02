@@ -815,7 +815,7 @@ class _MachineRow extends ConsumerWidget {
               ),
             ],
           );
-    void tap() => onSelect != null ? onSelect!() : context.go('/inbox');
+    void tap() => onSelect != null ? onSelect!() : context.go('/');
     return Column(
       children: [
         Semantics(
@@ -941,7 +941,7 @@ class _MachineRow extends ConsumerWidget {
     if (pick == null || !context.mounted) return;
     switch (pick) {
       case 'open':
-        context.go('/inbox');
+        context.go('/');
       case 'rename':
         await _rename(context, ref, m!);
       case 'copy':

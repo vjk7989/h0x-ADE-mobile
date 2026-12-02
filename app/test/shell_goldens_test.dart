@@ -34,7 +34,7 @@ List<Override> _overrides(FakeConnection conn) => [
 /// Every tab inside the real navigation: the bottom bar on a phone, the
 /// rail on a tablet (design boards: every tab screen has one).
 void main() {
-  const tabs = ['/inbox', '/machines', '/spaces', '/todo', '/settings'];
+  const tabs = ['/sessions', '/inbox', '/machines', '/spaces', '/todo', '/settings'];
   for (final tab in tabs) {
     final name = tab.substring(1);
     testWidgets('shell $name phone light', (tester) async {

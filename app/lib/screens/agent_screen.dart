@@ -10,6 +10,7 @@ import 'package:xterm/xterm.dart';
 
 import '../widgets/hx_icon_compat.dart';
 import '../conn/machine_connection.dart';
+import '../router.dart' show agentRoute;
 import '../state/agent_session.dart';
 import '../state/connections.dart';
 import '../state/key_input.dart';
@@ -270,7 +271,7 @@ class _AgentScreenState extends ConsumerState<AgentScreen> {
               machine: a.conn.machine.name,
               onBack: widget.embedded
                   ? null
-                  : () => context.canPop() ? context.pop() : context.go('/inbox'),
+                  : () => context.canPop() ? context.pop() : context.go('/'),
               onInterrupt: phase == AgentPhase.finished ? null : _interrupt,
               onCopyAll: () => _copy(a.terminal.buffer.getText(), 'Output'),
               onShareAll: () => SharePlus.instance.share(
@@ -324,9 +325,9 @@ class _AgentScreenState extends ConsumerState<AgentScreen> {
                 name: name,
                 onClose: () async {
                   await _handle(a.kill());
-                  if (mounted) context.go('/inbox');
+                  if (mounted) context.go('/');
                 },
-                onBack: () => context.go('/inbox'),
+                onBack: () => context.go('/'),
               )
             else
               Column(
@@ -714,7 +715,7 @@ class _Sidebar extends ConsumerWidget {
                                 i.session.terminal == terminal,
                             onOpen: () {
                               controller.markRead(i);
-                              context.go('/agent/${i.machine.id}/${i.session.terminal}');
+                              context.go(agentRoute(i.machine.id, i.session.terminal));
                             },
                             onAnswer: (_) {},
                             onPin: () => controller.togglePin(i.key),

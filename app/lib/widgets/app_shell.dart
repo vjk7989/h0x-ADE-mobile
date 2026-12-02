@@ -4,8 +4,9 @@ import 'hx_icon_compat.dart';
 import '../theme/themes.dart';
 import '../theme/type.dart';
 
-/// The five destinations, in the same order everywhere (tokens section 14).
+/// The six destinations, in the same order everywhere (tokens section 14).
 enum NavDest {
+  sessions('Sessions', '/sessions', Icons.terminal),
   inbox('Inbox', '/inbox', Icons.inbox_outlined),
   machines('Machines', '/machines', Icons.computer_outlined),
   spaces('Spaces', '/spaces', Icons.dashboard_outlined),
