@@ -113,9 +113,10 @@ void main() {
       for (final loc in ['hyperox://pair?link=$nested', '/?link=$nested']) {
         final link = _linkFor(loc);
         expect(link, isNotNull, reason: loc);
-        // The scan screen parses this with parseAppLink: a second unwrap
-        // would decode the panel link twice (AC2: decoded once).
-        expect(() => parseAppLink(link!), throwsA(isA<PanelLinkException>()), reason: loc);
+        // The scan screen parses a deep link's inner link with parsePanelLink
+        // only (EP-M2/M6 fix round 1), so no second hyperox:// unwrap happens
+        // and the nested link is refused (AC2: decoded once).
+        expect(() => parsePanelLink(link!), throwsA(isA<PanelLinkException>()), reason: loc);
       }
     });
 
