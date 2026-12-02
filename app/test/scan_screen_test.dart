@@ -75,6 +75,7 @@ Future<(ProviderContainer, _Store)> _pump(
   final router = GoRouter(
     initialLocation: '/machines/scan',
     routes: [
+      GoRoute(path: '/', builder: (_, _) => const Text('HOME')),
       GoRoute(path: '/machines', builder: (_, _) => const Text('MACHINES')),
       GoRoute(
         path: '/machines/scan',
@@ -117,10 +118,10 @@ void main() {
       throw StateError('parsed: $raw');
     }
 
-    test('an http link says to turn on HTTPS in Tailscale', () {
+    test('an http link to a host name says it is not private', () {
       const raw = 'http://pc.ts.net:8377/#pair=A&fp=B';
-      expect(explainScan(raw, err(raw)).title, 'Turn on HTTPS in Tailscale');
-      expect(explainScan(' HTTP://x/#pair=A&fp=B', err(' HTTP://x/#pair=A&fp=B')).title, 'Turn on HTTPS in Tailscale');
+      expect(explainScan(raw, err(raw)).title, 'This link is not private to your network');
+      expect(explainScan(' HTTP://x:1/#pair=A&fp=B', err(' HTTP://x:1/#pair=A&fp=B')).title, 'This link is not private to your network');
     });
 
     test('empty, garbage and other schemes are not a pairing QR', () {
@@ -152,11 +153,11 @@ void main() {
       }
     });
 
-    testWidgets('an http link shows Turn on HTTPS in Tailscale and nothing is asked', (tester) async {
+    testWidgets('an http host-name link shows the not-private error and nothing is asked', (tester) async {
       final cam = _Cam();
       await _pump(tester, cam);
       await _scan(tester, cam, 'http://pc.ts.net:8377/#pair=A&fp=B');
-      expect(find.text('Turn on HTTPS in Tailscale'), findsOneWidget);
+      expect(find.text('This link is not private to your network'), findsOneWidget);
       expect(find.text('Pair with this computer?'), findsNothing);
     });
 
@@ -215,7 +216,7 @@ void main() {
       final saved = c.read(panelMachinesProvider).single;
       expect((saved.name, saved.baseUrl), ('pc.tail1234.ts.net', 'https://pc.tail1234.ts.net:8377'));
       expect((await c.read(panelMachinesProvider.notifier).secrets(saved.id))!.token, 'tok');
-      expect(find.text('MACHINES'), findsOneWidget);
+      expect(find.text('HOME'), findsOneWidget);
     });
 
     testWidgets('scanning a computer that is already paired replaces the old pairing', (tester) async {
@@ -300,26 +301,26 @@ void main() {
       await _scan(tester, cam, _link);
       expect(find.text('pc.tail1234.ts.net'), findsOneWidget);
       expect(find.text('Port 8377'), findsOneWidget);
-      expect(find.textContaining('Not a Tailscale address'), findsNothing);
+      expect(find.textContaining('whose key is in this QR'), findsNothing);
       expect(find.textContaining('security key changed'), findsNothing);
     });
 
-    testWidgets('a host that is not *.ts.net warns', (tester) async {
+    testWidgets('a host that is not *.ts.net shows the neutral key line', (tester) async {
       final cam = _Cam();
       await _pump(tester, cam);
       await _scan(tester, cam, 'https://my-laptop.attacker.example/#pair=A&fp=B');
       expect(
-        find.text('Not a Tailscale address — pair only on a network you trust'),
+        find.text('Pairs with the computer whose key is in this QR'),
         findsOneWidget,
       );
       expect(find.textContaining('Port'), findsNothing, reason: 'no explicit port');
     });
 
-    testWidgets('a lookalike such as ts.net.evil.example still warns', (tester) async {
+    testWidgets('a lookalike such as ts.net.evil.example shows the neutral key line', (tester) async {
       final cam = _Cam();
       await _pump(tester, cam);
       await _scan(tester, cam, 'https://pc.ts.net.evil.example/#pair=A&fp=B');
-      expect(find.textContaining('Not a Tailscale address'), findsOneWidget);
+      expect(find.textContaining('whose key is in this QR'), findsOneWidget);
     });
 
     testWidgets('the same computer with another key says the key changed', (tester) async {

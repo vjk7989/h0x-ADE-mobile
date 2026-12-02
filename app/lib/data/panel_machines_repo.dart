@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../conn/panel/panel_link.dart' show isPrivateIp;
 import '../state/ssh.dart';
 import '../theme/theme_controller.dart';
 
@@ -19,7 +20,7 @@ class PanelMachine {
   final String id;
   final String name;
 
-  /// `https://host[:port]`; https only.
+  /// `https://host[:port]`, or `http://ip:port` for a private IP literal.
   final String baseUrl;
 
   /// Fingerprint of the panel's certificate key, from the QR.
@@ -39,7 +40,10 @@ class PanelMachine {
 
   factory PanelMachine.fromJson(Map<String, Object?> j) {
     final url = j['baseUrl']! as String;
-    if (!url.startsWith('https://')) throw const FormatException('https only');
+    if (!url.startsWith('https://') &&
+        !(url.startsWith('http://') && isPrivateIp(Uri.parse(url).host))) {
+      throw const FormatException('https or private http only');
+    }
     return PanelMachine(
       id: j['id']! as String,
       name: j['name']! as String,

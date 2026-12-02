@@ -39,6 +39,7 @@ Future<(ProviderContainer, FakeGateway)> _pumpRouted(
   final router = GoRouter(
     initialLocation: '/machines/add',
     routes: [
+      GoRoute(path: '/', builder: (_, _) => const Text('HOME')),
       GoRoute(path: '/machines', builder: (_, _) => const Text('MACHINES')),
       GoRoute(
         path: '/machines/add',
@@ -166,13 +167,13 @@ void main() {
       }
     });
 
-    testWidgets('a good connect saves the machine and opens Machines', (
+    testWidgets('a good connect saves the machine and opens the home screen', (
       tester,
     ) async {
       final (c, gw) = await _pumpRouted(tester);
       await _fill(tester);
       await _connect(tester);
-      expect(find.text('MACHINES'), findsOneWidget);
+      expect(find.text('HOME'), findsOneWidget);
       final m = c.read(sshMachinesProvider).single;
       expect(m.address, 'dev@devbox.tail3a1f.ts.net:22');
       expect(m.name, 'devbox.tail3a1f.ts.net'); // name defaults to the host

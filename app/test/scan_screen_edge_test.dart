@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hyperox/conn/machine_connection.dart';
 import 'package:hyperox/conn/panel/panel_connection.dart';
+import 'package:hyperox/conn/panel/panel_link.dart';
 import 'package:hyperox/conn/ssh/ssh_keys.dart';
 import 'package:hyperox/data/panel_machines_repo.dart';
 import 'package:hyperox/screens/scan_screen.dart';
@@ -123,11 +124,11 @@ void main() {
       expect(store.map, isEmpty);
     });
 
-    testWidgets('edge: an http link with no code or key still gets the HTTPS hint', (tester) async {
+    testWidgets('edge: an http hostname link is refused as not private', (tester) async {
       final cam = _Cam();
       await _pump(tester, cam);
       await _scan(tester, cam, 'http://pc.tail1234.ts.net:8377/');
-      expect(find.text('Turn on HTTPS in Tailscale'), findsOneWidget);
+      expect(find.text('This link is not private to your network'), findsOneWidget);
     });
 
     testWidgets('edge: a missing code is named, then a missing key on the next scan', (tester) async {
@@ -260,6 +261,104 @@ void main() {
       await _confirm(tester);
       expect(find.text('Could not reach the computer'), findsOneWidget);
       expect(find.textContaining('SECRETPAIRCODE42'), findsNothing);
+    });
+  });
+
+  group('EP-M1 private http and tunnel links', () {
+    const neutral = 'Pairs with the computer whose key is in this QR';
+    const notPrivate = 'This link is not private to your network';
+    const notPrivateHint = 'Use Tailscale or Cloudflare on the computer.';
+
+    testWidgets('edge: trycloudflare and own-domain links show the neutral key line, ts.net does not', (tester) async {
+      for (final (raw, line) in [
+        ('https://quiet-river-1234.trycloudflare.com/#pair=CODE&fp=$_fp', true),
+        ('https://panel.my-own.example:9443/#pair=CODE&fp=$_fp', true),
+        ('https://pc.tail1234.ts.net:8377/#pair=CODE&fp=$_fp', false),
+        ('https://PC.TAIL1234.TS.NET/#pair=CODE&fp=$_fp', false),
+      ]) {
+        final cam = _Cam();
+        await _pump(tester, cam);
+        await _scan(tester, cam, raw);
+        expect(find.text('Pair with this computer?'), findsOneWidget, reason: raw);
+        expect(find.text(neutral), line ? findsOneWidget : findsNothing, reason: raw);
+        expect(find.textContaining('Not a Tailscale address'), findsNothing, reason: 'the old warning is gone');
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('edge: a private http IP asks to confirm, shows the neutral line and saves an http base url', (tester) async {
+      PanelLink? asked;
+      final cam = _Cam();
+      final (c, _) = await _pump(tester, cam, pair: (l, {required label}) async {
+        asked = l;
+        return _pairing();
+      });
+      await _scan(tester, cam, '  http://192.168.1.20:8377/#pair=CODE&fp=$_fp \n');
+      expect(find.text('Pair with this computer?'), findsOneWidget);
+      expect(find.text('192.168.1.20'), findsOneWidget);
+      expect(find.text('Port 8377'), findsOneWidget);
+      expect(find.text(neutral), findsOneWidget);
+      await _confirm(tester);
+      expect(asked!.baseUrl, 'http://192.168.1.20:8377');
+      expect(asked!.fp, _fp);
+      expect(c.read(panelMachinesProvider).single.baseUrl, 'http://192.168.1.20:8377');
+    });
+
+    testWidgets('edge: a ULA IPv6 http link in bracket form asks to confirm', (tester) async {
+      final cam = _Cam();
+      await _pump(tester, cam);
+      await _scan(tester, cam, 'http://[fd00::1]:8377/#pair=CODE&fp=$_fp');
+      expect(find.text('Pair with this computer?'), findsOneWidget);
+      expect(find.text('fd00::1'), findsOneWidget);
+      expect(find.text(neutral), findsOneWidget);
+    });
+
+    testWidgets('edge: public, link-local, mapped, out-of-range and port-less http links show the not-private message', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(tester, cam);
+      for (final raw in [
+        'http://8.8.8.8:8377/#pair=CODE&fp=$_fp',
+        'http://169.254.10.1:8377/#pair=CODE&fp=$_fp',
+        'http://172.32.0.1:8377/#pair=CODE&fp=$_fp',
+        'http://100.128.0.1:8377/#pair=CODE&fp=$_fp',
+        'http://[fe80::1]:8377/#pair=CODE&fp=$_fp',
+        'http://[::ffff:10.0.0.1]:8377/#pair=CODE&fp=$_fp',
+        'http://10.0.0.1/#pair=CODE&fp=$_fp',
+        'http://localhost:8377/#pair=CODE&fp=$_fp',
+        'http://pc.local:8377/#pair=CODE&fp=$_fp',
+      ]) {
+        await _scan(tester, cam, raw);
+        expect(find.text(notPrivate), findsOneWidget, reason: raw);
+        expect(find.text(notPrivateHint), findsOneWidget, reason: raw);
+        expect(find.text('Pair with this computer?'), findsNothing, reason: raw);
+      }
+      expect(c.read(panelMachinesProvider), isEmpty);
+      expect(store.map, isEmpty);
+    });
+
+    testWidgets('edge: a private http link without a code or key names what is missing', (tester) async {
+      final cam = _Cam();
+      await _pump(tester, cam);
+      await _scan(tester, cam, 'http://10.0.0.1:8377/#pair=&fp=$_fp');
+      expect(find.text('This QR has no pairing code'), findsOneWidget);
+      await _scan(tester, cam, 'http://10.0.0.1:8377/#pair=CODE&fp=');
+      expect(find.text('This QR has no computer key'), findsOneWidget);
+      expect(find.text('Pair with this computer?'), findsNothing);
+    });
+
+    testWidgets('edge: userinfo or a query on a private http link is not a pairing QR', (tester) async {
+      final cam = _Cam();
+      await _pump(tester, cam);
+      for (final raw in [
+        'http://u:p@10.0.0.1:8377/#pair=CODE&fp=$_fp',
+        'http://10.0.0.1:8377/?x=1#pair=CODE&fp=$_fp',
+        'ws://10.0.0.1:8377/#pair=CODE&fp=$_fp',
+      ]) {
+        await _scan(tester, cam, raw);
+        expect(find.text('Not a HyperOx pairing QR'), findsOneWidget, reason: raw);
+        expect(find.text('Pair with this computer?'), findsNothing);
+      }
     });
   });
 }

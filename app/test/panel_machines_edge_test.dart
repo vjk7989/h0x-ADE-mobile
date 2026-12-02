@@ -159,7 +159,6 @@ void main() {
 
     test('non-https schemes are refused', () {
       for (final s in [
-        'http://h.example/#pair=a&fp=b',
         'ws://h.example/#pair=a&fp=b',
         'wss://h.example/#pair=a&fp=b',
         'ftp://h.example/#pair=a&fp=b',
@@ -170,6 +169,16 @@ void main() {
         '   ',
       ]) {
         expect(_err(s), PanelLinkError.httpsRequired, reason: s);
+      }
+    });
+
+    test('http is refused unless it is a private IP with a port', () {
+      for (final s in [
+        'http://h.example/#pair=a&fp=b',
+        'http://8.8.8.8:80/#pair=a&fp=b',
+        'http://10.0.0.1/#pair=a&fp=b',
+      ]) {
+        expect(_err(s), PanelLinkError.notPrivate, reason: s);
       }
     });
 

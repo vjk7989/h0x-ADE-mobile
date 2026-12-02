@@ -55,7 +55,8 @@ Future<PanelSocket> connectPanelSocket(Uri url) async {
 
 Uri _wsUrl(String baseUrl) {
   final u = Uri.parse(baseUrl);
-  return Uri(scheme: 'wss', host: u.host, port: u.hasPort ? u.port : null, path: '/ws');
+  final scheme = u.scheme == 'http' ? 'ws' : 'wss';
+  return Uri(scheme: scheme, host: u.host, port: u.hasPort ? u.port : null, path: '/ws');
 }
 
 /// One sealed connection: the handshake is done, [messages] are decrypted

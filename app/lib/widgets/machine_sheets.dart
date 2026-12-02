@@ -280,7 +280,7 @@ class PanelPairSheet extends StatelessWidget {
   /// Shown when the link names a port.
   final int? port;
 
-  /// The host is not a `*.ts.net` name.
+  /// The host is not a `*.ts.net` name: show the neutral key line.
   final bool notTailscale;
 
   /// This computer is already paired, with a different key.
@@ -316,8 +316,8 @@ class PanelPairSheet extends StatelessWidget {
             if (notTailscale) ...[
               const SizedBox(height: 8),
               Text(
-                'Not a Tailscale address — pair only on a network you trust',
-                style: HxType.body.copyWith(color: c.blocked),
+                'Pairs with the computer whose key is in this QR',
+                style: HxType.body.copyWith(color: c.muted),
               ),
             ],
             const SizedBox(height: 12),
