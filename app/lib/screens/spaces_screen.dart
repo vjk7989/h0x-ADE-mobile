@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart' hide Icon;
 
 import '../widgets/hx_icon_compat.dart';
 import '../conn/machine_connection.dart';
+import '../router.dart' show agentRoute;
 import '../state/connections.dart';
 import '../state/spaces.dart';
 import '../theme/themes.dart';
@@ -44,7 +45,7 @@ class _SpacesScreenState extends ConsumerState<SpacesScreen> {
     if (widget.onOpenPane != null) {
       widget.onOpenPane!(conn.machine, terminal);
     } else {
-      context.push('/agent/${conn.machine.id}/$terminal');
+      context.push(agentRoute(conn.machine.id, terminal));
     }
   }
 

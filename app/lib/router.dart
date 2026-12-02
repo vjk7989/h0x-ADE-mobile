@@ -8,6 +8,7 @@ import 'screens/agent_screen.dart';
 import 'screens/inbox_screen.dart';
 import 'screens/machines_screen.dart';
 import 'screens/scan_screen.dart';
+import 'screens/sessions_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'screens/theme_picker_screen.dart';
@@ -21,11 +22,11 @@ import 'widgets/nav_shell.dart';
 ///
 /// - SSH-only build (`accountMode` off, tokens section 15): there is no
 ///   sign-in screen. The first run goes straight to Machines (empty, with
-///   Add machine); a user with SSH machines goes to the Inbox; `/sign-in`
+///   Add machine); a user with SSH machines goes to Sessions; `/sign-in`
 ///   leads to Machines.
 /// - account mode: not signed in and no SSH machine goes to sign-in (only
 ///   sign-in, Add machine and the theme picker are open to them); an account
-///   or at least one SSH machine goes to the Inbox.
+///   or at least one SSH machine goes to Sessions.
 String? redirectFor({
   required String location,
   required bool signedIn,
@@ -34,15 +35,20 @@ String? redirectFor({
 }) {
   final known = signedIn || sshMachines > 0;
   if (!accountMode) {
-    if (location == '/') return known ? '/inbox' : '/machines';
-    if (location == '/sign-in') return known ? '/inbox' : '/machines';
+    if (location == '/') return known ? '/sessions' : '/machines';
+    if (location == '/sign-in') return known ? '/sessions' : '/machines';
     return null;
   }
-  if (location == '/') return known ? '/inbox' : '/sign-in';
-  if (known) return location == '/sign-in' ? '/inbox' : null;
+  if (location == '/') return known ? '/sessions' : '/sign-in';
+  if (known) return location == '/sign-in' ? '/sessions' : null;
   const open = {'/sign-in', '/machines/add', '/machines/scan', '/settings/theme'};
   return open.contains(location) ? null : '/sign-in';
 }
+
+/// The route of one agent screen. Ids are encoded: a machine id or terminal
+/// may hold `/`, `%` or spaces; go_router hands them back decoded.
+String agentRoute(String machineId, String terminal) =>
+    '/agent/${Uri.encodeComponent(machineId)}/${Uri.encodeComponent(terminal)}';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
@@ -94,6 +100,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state, child) =>
             NavShell(location: state.uri.path, child: child),
         routes: [
+          GoRoute(
+            path: '/sessions',
+            pageBuilder: (_, _) => const NoTransitionPage(child: SessionsScreen()),
+          ),
           GoRoute(
             path: '/inbox',
             pageBuilder: (_, _) => const NoTransitionPage(child: InboxScreen()),

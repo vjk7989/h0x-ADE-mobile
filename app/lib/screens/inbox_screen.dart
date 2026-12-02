@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart' hide Icon;
 import '../widgets/hx_icon_compat.dart';
 import '../config.dart';
 import '../conn/machine_connection.dart';
+import '../router.dart' show agentRoute;
 import '../state/inbox.dart';
 import '../theme/motion.dart';
 import '../theme/themes.dart';
@@ -57,11 +58,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     } else if (MediaQuery.sizeOf(context).width >= kRailBreakpoint) {
       setState(() => _selected = item);
     } else {
-      final id = '${item.machine.id}/${item.session.terminal}';
       context.push(
-        '/agent/$id',
+        agentRoute(item.machine.id, item.session.terminal),
         extra: HxRowRegistry.originOf(
-          id,
+          '${item.machine.id}/${item.session.terminal}',
           radius: 18,
           color: context.hx.colors.card,
         ),
@@ -69,15 +69,25 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     }
   }
 
+  /// Rows whose approve/deny is on its way: a second tap is ignored.
+  final _busy = <String>{};
+
   Future<void> _answer(InboxItem item, bool approve) async {
     final conn = ref.read(inboxProvider).connectionFor(item.machine.id);
-    if (conn == null) return;
-    final r = approve
-        ? await conn.approve(item.session.terminal)
-        : await conn.deny(item.session.terminal);
+    if (conn == null || !_busy.add(item.key)) return;
+    setState(() {});
+    final Reply r;
+    try {
+      r = approve
+          ? await conn.approve(item.session.terminal)
+          : await conn.deny(item.session.terminal);
+    } finally {
+      _busy.remove(item.key);
+      if (mounted) setState(() {});
+    }
     if (!mounted) return;
     if (r is! Done) {
-      showHxSnack(context, _replyText(r));
+      showHxSnack(context, replyText(r));
     }
     unawaited(ref.read(inboxProvider).refresh());
   }
@@ -238,6 +248,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             delay: delay,
             child: AgentRow(
               item: i,
+              busy: _busy.contains(i.key),
               fresh: fresh && _firstLoadDone,
               onOpen: () => _open(i),
               onAnswer: (approve) => _answer(i, approve),
@@ -279,7 +290,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       (widget.onNavigate ?? (d) => context.go(d.path))(NavDest.machines);
 }
 
-String _replyText(Reply r) => switch (r) {
+String replyText(Reply r) => switch (r) {
       ReplyFailed(:final message) => message,
       Locked() => 'The computer is locked.',
       RateLimited(:final secs) => 'Too many requests. Try again in $secs s.',
@@ -458,10 +469,14 @@ class AgentRow extends StatelessWidget {
     this.compact = false,
     this.selected = false,
     this.fresh = false,
+    this.busy = false,
   });
 
   /// New in its group after the first load: a done check draws itself.
   final bool fresh;
+
+  /// An approve or deny is on its way: the buttons are off.
+  final bool busy;
   final bool compact;
   final bool selected;
   final InboxItem item;
@@ -593,13 +608,13 @@ class AgentRow extends StatelessWidget {
                       kind: HxButtonKind.primary,
                       semanticsLabel: 'Approve ${s.agent}: ${s.message}',
                       minHeight: 48,
-                      onPressed: () => onAnswer(true),
+                      onPressed: busy ? null : () => onAnswer(true),
                     );
                     final deny = HxButton(
                       label: 'Deny',
                       semanticsLabel: 'Deny ${s.agent}: ${s.message}',
                       minHeight: 48,
-                      onPressed: () => onAnswer(false),
+                      onPressed: busy ? null : () => onAnswer(false),
                     );
                     return stacked
                         ? Column(children: [approve, const SizedBox(height: 8), deny])

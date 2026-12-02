@@ -28,9 +28,9 @@ void main() {
       expect(go('/inbox', account: false), isNull);
     });
 
-    test('SSH machines go to the Inbox', () {
-      expect(go('/', ssh: 1, account: false), '/inbox');
-      expect(go('/sign-in', ssh: 1, account: false), '/inbox');
+    test('SSH machines go to Sessions', () {
+      expect(go('/', ssh: 1, account: false), '/sessions');
+      expect(go('/sign-in', ssh: 1, account: false), '/sessions');
     });
   });
 
@@ -49,16 +49,16 @@ void main() {
       expect(go('/settings/theme'), isNull);
     });
 
-    test('SSH machines only go to the Inbox', () {
-      expect(go('/', ssh: 1), '/inbox');
-      expect(go('/sign-in', ssh: 2), '/inbox');
+    test('SSH machines only go to Sessions', () {
+      expect(go('/', ssh: 1), '/sessions');
+      expect(go('/sign-in', ssh: 2), '/sessions');
       expect(go('/inbox', ssh: 1), isNull);
       expect(go('/machines', ssh: 1), isNull);
     });
 
-    test('a signed-in user goes to the Inbox', () {
-      expect(go('/', signedIn: true), '/inbox');
-      expect(go('/sign-in', signedIn: true), '/inbox');
+    test('a signed-in user goes to Sessions', () {
+      expect(go('/', signedIn: true), '/sessions');
+      expect(go('/sign-in', signedIn: true), '/sessions');
       expect(go('/spaces', signedIn: true), isNull);
     });
   });
@@ -97,9 +97,9 @@ void main() {
     expect(await pumpAt(tester, signedIn: false, ssh: 0), '/machines');
   });
 
-  testWidgets('a user with SSH machines only lands on the Inbox', (
+  testWidgets('a user with SSH machines only lands on Sessions', (
     tester,
   ) async {
-    expect(await pumpAt(tester, signedIn: false, ssh: 1), '/inbox');
+    expect(await pumpAt(tester, signedIn: false, ssh: 1), '/sessions');
   });
 }
