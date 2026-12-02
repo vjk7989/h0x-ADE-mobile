@@ -254,7 +254,9 @@ void main() {
       final agent = t.widget<AgentScreen>(find.byType(AgentScreen));
       expect(agent.machineId, 'studio');
       expect(agent.terminal, 'b');
-      expect(_path(t), '/agent/studio/b');
+      // A pushed page does not change the router's base location (it stays
+      // '/sessions'); the agent page's own state holds its path.
+      expect(GoRouterState.of(t.element(find.byType(AgentScreen))).uri.path, '/agent/studio/b');
     });
 
     testWidgets('back from an agent opened from Sessions returns to Sessions', (t) async {

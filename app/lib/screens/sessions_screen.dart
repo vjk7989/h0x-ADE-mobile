@@ -12,7 +12,6 @@ import '../theme/type.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/hx.dart';
 import '../widgets/hx_bits.dart';
-import '../widgets/hx_icon_compat.dart';
 import '../widgets/hx_refresh.dart';
 import '../widgets/hx_transitions.dart';
 import 'inbox_screen.dart';
