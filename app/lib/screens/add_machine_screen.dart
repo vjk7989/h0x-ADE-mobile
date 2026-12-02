@@ -191,7 +191,7 @@ class _AddMachineScreenState extends ConsumerState<AddMachineScreen> {
       final added = await ref.read(sshMachinesProvider.notifier).add(machine);
       if (!mounted) return;
       if (added) {
-        context.go('/machines');
+        context.go('/');
       } else {
         setState(
           () => _failure = (

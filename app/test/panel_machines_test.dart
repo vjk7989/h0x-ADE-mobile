@@ -134,7 +134,7 @@ void main() {
     });
 
     test('refusals', () {
-      expect(err('http://h.example#pair=a&fp=b'), PanelLinkError.httpsRequired);
+      expect(err('http://h.example#pair=a&fp=b'), PanelLinkError.notPrivate);
       expect(err('h.example#pair=a&fp=b'), PanelLinkError.httpsRequired);
       expect(err('https://u:p@h.example#pair=a&fp=b'), PanelLinkError.userinfo);
       expect(err('https:///#pair=a&fp=b'), PanelLinkError.hostRequired);

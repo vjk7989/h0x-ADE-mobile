@@ -17,15 +17,13 @@ import '../widgets/machine_sheets.dart';
 
 /// What to tell the person about a QR that is not a usable pairing link.
 ({String title, String hint}) explainScan(String raw, PanelLinkException e) {
-  if (e.error == PanelLinkError.httpsRequired &&
-      raw.trim().toLowerCase().startsWith('http://')) {
-    return (
-      title: 'Turn on HTTPS in Tailscale',
-      hint: 'This QR uses http. Turn on HTTPS for the phone panel on the '
-          'computer (Tailscale HTTPS certificates), then scan the new QR.',
-    );
-  }
   switch (e.error) {
+    case PanelLinkError.notPrivate:
+      return (
+        title: 'This link is not private to your network',
+        hint: 'This link is not private to your network. Use Tailscale or '
+            'Cloudflare on the computer.',
+      );
     case PanelLinkError.missingPair:
       return (
         title: 'This QR has no pairing code',
@@ -39,8 +37,8 @@ import '../widgets/machine_sheets.dart';
     default:
       return (
         title: 'Not a HyperOx pairing QR',
-        hint: 'Scan the QR the desktop app shows under Settings, phone panel, '
-            'Through Tailscale.',
+        hint: 'On the computer run h0x --pair, or press Pair phone in HyperOx, '
+            'then scan that QR.',
       );
   }
 }
@@ -179,7 +177,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         );
         return;
       }
-      if (mounted) context.go('/machines');
+      if (mounted) context.go('/');
     } on PanelFingerprintMismatch {
       _fail(
         'The computer key does not match',
@@ -189,7 +187,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     } on PanelPairException catch (e) {
       _fail('The computer refused to pair', '${e.message}. Show a fresh QR on the computer.');
     } catch (e) {
-      _fail('Could not reach the computer', 'Check that it is on, awake and on your tailnet. (${_short('$e')})');
+      _fail('Could not reach the computer', 'Check that HyperOx is running on the computer and this phone can reach it. (${_short('$e')})');
     }
   }
 
@@ -303,8 +301,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
               child: Text(
-                'On the computer, open Settings, phone panel, Through Tailscale, '
-                'and point the camera at the QR.',
+                'On the computer run h0x --pair, or press Pair phone in HyperOx, '
+                'and point the camera at the QR. It works over Tailscale, '
+                'Cloudflare or your own network.',
                 style: HxType.caption.copyWith(color: c.muted),
                 textAlign: TextAlign.center,
               ),

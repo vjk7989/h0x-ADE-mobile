@@ -1,5 +1,5 @@
 /// Why a scanned or pasted panel link was refused.
-enum PanelLinkError { malformed, invalidHost, httpsRequired, hostRequired, userinfo, queryNotAllowed, missingPair, missingFp }
+enum PanelLinkError { malformed, invalidHost, httpsRequired, notPrivate, hostRequired, userinfo, queryNotAllowed, missingPair, missingFp }
 
 class PanelLinkException implements Exception {
   const PanelLinkException(this.error);
@@ -14,14 +14,15 @@ class PanelLinkException implements Exception {
 class PanelLink {
   const PanelLink({required this.baseUrl, required this.code, required this.fp});
 
-  /// `https://host[:port]`, no path.
+  /// `https://host[:port]` or, for a private IP, `http://ip:port`; no path.
   final String baseUrl;
   final String code;
   final String fp;
 }
 
-/// Parses `https://host[:port]/#pair=<code>&fp=<fp>`. The secrets travel in the
-/// fragment only, so a query string is refused. Throws [PanelLinkException].
+/// Parses `https://host[:port]/#pair=<code>&fp=<fp>`, or `http://ip:port/...`
+/// when the host is a private IP literal. The secrets travel in the fragment
+/// only, so a query string is refused. Throws [PanelLinkException].
 PanelLink parsePanelLink(String raw) {
   final text = raw.trim();
   final Uri u;
@@ -32,13 +33,17 @@ PanelLink parsePanelLink(String raw) {
       _authorityClean(text) ? PanelLinkError.malformed : PanelLinkError.invalidHost,
     );
   }
-  if (u.scheme.toLowerCase() != 'https') {
+  final scheme = u.scheme.toLowerCase();
+  if (scheme != 'https' && scheme != 'http') {
     throw const PanelLinkException(PanelLinkError.httpsRequired);
   }
   if (u.userInfo.isNotEmpty) throw const PanelLinkException(PanelLinkError.userinfo);
   if (u.host.isEmpty) throw const PanelLinkException(PanelLinkError.hostRequired);
   if (!_authorityClean(text) || (u.hasPort && (u.port < 1 || u.port > 65535))) {
     throw const PanelLinkException(PanelLinkError.invalidHost);
+  }
+  if (scheme == 'http' && !(u.hasPort && isPrivateIp(u.host))) {
+    throw const PanelLinkException(PanelLinkError.notPrivate);
   }
   if (u.hasQuery) throw const PanelLinkException(PanelLinkError.queryNotAllowed);
   // Split by hand: `+` is a literal here, only %XX is decoded.
@@ -60,10 +65,36 @@ PanelLink parsePanelLink(String raw) {
         fp = value;
     }
   }
+  code = code.trim();
+  fp = fp.trim();
   if (code.isEmpty) throw const PanelLinkException(PanelLinkError.missingPair);
   if (fp.isEmpty) throw const PanelLinkException(PanelLinkError.missingFp);
-  final base = Uri(scheme: 'https', host: u.host, port: u.hasPort ? u.port : null);
+  final base = Uri(scheme: scheme, host: u.host, port: u.hasPort ? u.port : null);
   return PanelLink(baseUrl: base.toString(), code: code, fp: fp);
+}
+
+/// True for an IP literal in 10/8, 172.16/12, 192.168/16, 100.64/10 or the
+/// IPv6 ULA range fc00::/7. Host names and everything else are false.
+bool isPrivateIp(String host) {
+  // Canonical dotted decimal only: a leading zero can be read as octal.
+  final parts = host.split('.');
+  if (parts.length == 4 &&
+      parts.every((p) => RegExp(r'^(0|[1-9][0-9]{0,2})$').hasMatch(p))) {
+    try {
+      final b = Uri.parseIPv4Address(host);
+      return b[0] == 10 ||
+          (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+          (b[0] == 192 && b[1] == 168) ||
+          (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
+    } on FormatException {
+      return false;
+    }
+  }
+  try {
+    return (Uri.parseIPv6Address(host)[0] & 0xfe) == 0xfc;
+  } on FormatException {
+    return false;
+  }
 }
 
 /// True when the authority of [text] (between `//` and the next `/ ? #`) is
