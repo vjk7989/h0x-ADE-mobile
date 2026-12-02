@@ -228,7 +228,9 @@ void main() {
         expect(_err('$base/#pair=a'), PanelLinkError.missingFp, reason: base);
         expect(_err('$base/#pair=a&fp='), PanelLinkError.missingFp, reason: base);
         expect(_err('$base/#pair=a&fp'), PanelLinkError.missingFp, reason: base);
-        expect(_err('$base/#pair=%20&fp=b'), isNull, reason: 'a space code is non-empty; the computer refuses it');
+        // AC changed in EP-M1 fix round 1: blank values are refused.
+        expect(_err('$base/#pair=%20&fp=b'), PanelLinkError.missingPair, reason: base);
+        expect(_err('$base/#pair=a&fp=%20'), PanelLinkError.missingFp, reason: base);
       }
     });
 

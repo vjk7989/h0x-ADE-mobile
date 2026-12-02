@@ -75,6 +75,7 @@ Future<(ProviderContainer, _Store)> _pump(
   final router = GoRouter(
     initialLocation: '/machines/scan',
     routes: [
+      GoRoute(path: '/', builder: (_, _) => const Text('HOME')),
       GoRoute(path: '/machines', builder: (_, _) => const Text('MACHINES')),
       GoRoute(
         path: '/machines/scan',
@@ -215,7 +216,7 @@ void main() {
       final saved = c.read(panelMachinesProvider).single;
       expect((saved.name, saved.baseUrl), ('pc.tail1234.ts.net', 'https://pc.tail1234.ts.net:8377'));
       expect((await c.read(panelMachinesProvider.notifier).secrets(saved.id))!.token, 'tok');
-      expect(find.text('MACHINES'), findsOneWidget);
+      expect(find.text('HOME'), findsOneWidget);
     });
 
     testWidgets('scanning a computer that is already paired replaces the old pairing', (tester) async {
