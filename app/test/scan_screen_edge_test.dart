@@ -267,8 +267,7 @@ void main() {
   group('EP-M1 private http and tunnel links', () {
     const neutral = 'Pairs with the computer whose key is in this QR';
     const notPrivate = 'This link is not private to your network';
-    const notPrivateHint =
-        'This link is not private to your network. Use Tailscale or Cloudflare on the computer.';
+    const notPrivateHint = 'Use Tailscale or Cloudflare on the computer.';
 
     testWidgets('edge: trycloudflare and own-domain links show the neutral key line, ts.net does not', (tester) async {
       for (final (raw, line) in [

@@ -21,8 +21,7 @@ import '../widgets/machine_sheets.dart';
     case PanelLinkError.notPrivate:
       return (
         title: 'This link is not private to your network',
-        hint: 'This link is not private to your network. Use Tailscale or '
-            'Cloudflare on the computer.',
+        hint: 'Use Tailscale or Cloudflare on the computer.',
       );
     case PanelLinkError.missingPair:
       return (
