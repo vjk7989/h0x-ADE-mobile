@@ -1,7 +1,7 @@
 name: hyperox
 description: HyperOx mobile. Your computer's agents and terminals, from your phone.
 publish_to: 'none'
-version: 0.2.2+4
+version: 0.2.3+5
 
 environment:
   sdk: ^3.14.0
