@@ -103,6 +103,7 @@ class AgentController extends ChangeNotifier {
   Future<void> start() async {
     _stateSub = conn.state.listen(_onState);
     await _attach();
+    if (_disposed) return;
     unawaited(_refreshSession());
     _poll = Timer.periodic(pollEvery, (_) => _refreshSession());
   }
@@ -143,6 +144,7 @@ class AgentController extends ChangeNotifier {
       _snapshot = null;
       _notify();
       unawaited(_readSnapshot());
+      _snapshotTimer?.cancel();
       _snapshotTimer = Timer.periodic(snapshotEvery, (_) => _readSnapshot());
     } catch (e) {
       error = '$e';
@@ -162,11 +164,7 @@ class AgentController extends ChangeNotifier {
       if (_disposed || text == _snapshot) return;
       _snapshot = text;
       terminal.write(
-        '[2J[3J[H${text.replaceAll('
-', '
-').replaceAll('
-', '
-')}',
+        '\x1b[2J\x1b[3J\x1b[H${text.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n')}',
       );
     } catch (_) {
       // Keep the last text.
