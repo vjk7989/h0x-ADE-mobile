@@ -360,6 +360,71 @@ void main() {
       expect(c.read(panelMachinesProvider).single.id, 'old');
       expect(store.map['hyperox.panel.old.token.v1'], 'oldtok');
     });
+
+    const fp = 'K60P1hDZnq5EPpMqJhQryh5fqZW0UYRSgn547x8xf_A';
+    String two(String otherFp) =>
+        '[{"id":"a","name":"a.trycloudflare.com","baseUrl":"https://a.trycloudflare.com","fp":"$fp"},'
+        '{"id":"b","name":"b","baseUrl":"https://b.example","fp":"$otherFp"}]';
+
+    testWidgets('the same key at a new address updates that row in place', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(tester, cam, stored: {'panel.machines': two('OTHER')});
+      store.map['hyperox.panel.a.token.v1'] = 'oldtok';
+      store.map['hyperox.panel.a.key.v1'] = 'oldkey';
+      await _scan(tester, cam, _link);
+      expect(find.text('Updates a.trycloudflare.com to the new address'), findsOneWidget);
+      await tester.tap(find.text('Pair this phone'));
+      await tester.pumpAndSettle();
+      final all = c.read(panelMachinesProvider);
+      expect(all.map((m) => m.id), ['a', 'b']);
+      expect(all.first.baseUrl, 'https://pc.tail1234.ts.net:8377');
+      expect(all.first.name, 'pc.tail1234.ts.net');
+      expect(store.map['hyperox.panel.a.token.v1'], 'tok');
+      expect(store.map['hyperox.panel.a.key.v1'], 'a2V5');
+    });
+
+    testWidgets('another key at a new address adds a row, without the update line', (tester) async {
+      final cam = _Cam();
+      final (c, _) = await _pump(tester, cam, stored: {
+        'panel.machines':
+            '[{"id":"b","name":"b","baseUrl":"https://b.example","fp":"OTHER"}]',
+      });
+      await _scan(tester, cam, _link);
+      expect(find.textContaining('Updates '), findsNothing);
+      await tester.tap(find.text('Pair this phone'));
+      await tester.pumpAndSettle();
+      expect(c.read(panelMachinesProvider), hasLength(2));
+    });
+
+    testWidgets('re-pairing the same key at the same address keeps one row and its id', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(tester, cam, stored: {
+        'panel.machines':
+            '[{"id":"a","name":"pc","baseUrl":"https://pc.tail1234.ts.net:8377","fp":"$fp"}]',
+      });
+      await _scan(tester, cam, _link);
+      expect(find.textContaining('Updates '), findsNothing);
+      await tester.tap(find.text('Pair this phone'));
+      await tester.pumpAndSettle();
+      expect(c.read(panelMachinesProvider).single.id, 'a');
+      expect(store.map['hyperox.panel.a.token.v1'], 'tok');
+    });
+
+    testWidgets('a failed pairing leaves the same-key row untouched', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(
+        tester,
+        cam,
+        pair: (l, {required label}) async => throw const PanelPairException('wrong or used pairing code'),
+        stored: {'panel.machines': two('OTHER')},
+      );
+      store.map['hyperox.panel.a.token.v1'] = 'oldtok';
+      await _scan(tester, cam, _link);
+      await tester.tap(find.text('Pair this phone'));
+      await tester.pumpAndSettle();
+      expect(c.read(panelMachinesProvider).first.baseUrl, 'https://a.trycloudflare.com');
+      expect(store.map['hyperox.panel.a.token.v1'], 'oldtok');
+    });
   });
 
   group('goldens', () {

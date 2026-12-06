@@ -118,23 +118,29 @@ class PanelMachinesController extends Notifier<List<PanelMachine>> {
 
   /// Saves [m] with its secrets, and only after that succeeds drops [oldIds]
   /// (an earlier pairing of the same computer) and their secrets. If the save
-  /// fails, the old pairings are untouched.
+  /// fails, the old pairings are untouched. [m] takes the list position of the
+  /// first old pairing; when [m] reuses an old id its secrets are overwritten,
+  /// not deleted.
   Future<void> replace(List<String> oldIds, PanelMachine m, PanelSecrets secrets) =>
       _serial(() async {
         final store = ref.read(secretStoreProvider);
         final before = state;
+        final reuse = oldIds.contains(m.id);
         try {
           await store.write(_tokenKey(m.id), secrets.token);
           await store.write(_deviceKeyKey(m.id), secrets.deviceKey);
-          state = [for (final o in state) if (!oldIds.contains(o.id)) o, m];
+          final at = state.indexWhere((o) => oldIds.contains(o.id));
+          final kept = [for (final o in state) if (!oldIds.contains(o.id)) o];
+          kept.insert(at < 0 ? kept.length : at, m);
+          state = kept;
           await _save();
         } catch (_) {
           state = before;
-          await _deleteSecrets(m.id).catchError((Object _) {});
+          if (!reuse) await _deleteSecrets(m.id).catchError((Object _) {});
           rethrow;
         }
         for (final id in oldIds) {
-          await _deleteSecrets(id).catchError((Object _) {});
+          if (id != m.id) await _deleteSecrets(id).catchError((Object _) {});
         }
       });
 

@@ -270,6 +270,7 @@ class PanelPairSheet extends StatelessWidget {
     this.port,
     this.notTailscale = false,
     this.keyChanged = false,
+    this.updatesHost,
     required this.fingerprint,
     required this.onPair,
     required this.onCancel,
@@ -285,6 +286,10 @@ class PanelPairSheet extends StatelessWidget {
 
   /// This computer is already paired, with a different key.
   final bool keyChanged;
+
+  /// The host of an already paired computer with this same key: pairing
+  /// updates that computer to the new address instead of adding a row.
+  final String? updatesHost;
   final String fingerprint;
   final VoidCallback onPair;
   final VoidCallback onCancel;
@@ -312,6 +317,10 @@ class PanelPairSheet extends StatelessWidget {
                 "This computer's security key changed",
                 style: HxType.bodyLg.copyWith(color: c.blocked),
               ),
+            ],
+            if (updatesHost != null) ...[
+              const SizedBox(height: 8),
+              Text('Updates $updatesHost to the new address', style: HxType.body),
             ],
             if (notTailscale) ...[
               const SizedBox(height: 8),
