@@ -34,12 +34,16 @@ class AgentController extends ChangeNotifier {
     this.terminalId, {
     this.pollEvery = const Duration(seconds: 3),
     this.settleAfter = const Duration(milliseconds: 1500),
+    this.snapshotEvery = const Duration(milliseconds: 1500),
   });
 
   final MachineConnection conn;
   final String terminalId;
   final Duration pollEvery;
   final Duration settleAfter;
+
+  /// How often the screen text is read when the connection has no live view.
+  final Duration snapshotEvery;
 
   final Terminal terminal = Terminal(maxLines: 5000);
   final TerminalController selection = TerminalController();
@@ -83,6 +87,9 @@ class AgentController extends ChangeNotifier {
   StreamSubscription<ConnState>? _stateSub;
   Timer? _poll;
   Timer? _settle;
+  Timer? _snapshotTimer;
+  bool _reading = false;
+  String? _snapshot;
   bool _disposed = false;
   bool _wasReady = false;
 
@@ -96,6 +103,7 @@ class AgentController extends ChangeNotifier {
   Future<void> start() async {
     _stateSub = conn.state.listen(_onState);
     await _attach();
+    if (_disposed) return;
     unawaited(_refreshSession());
     _poll = Timer.periodic(pollEvery, (_) => _refreshSession());
   }
@@ -126,11 +134,42 @@ class AgentController extends ChangeNotifier {
         _markReady();
         if (replayedBytes == 0) _endReplay();
       });
+    } on UnsupportedError {
+      // No live view (the panel): show the screen text, refreshed by polling.
+      if (_disposed) return;
+      phase = AgentPhase.ready;
+      _wasReady = true;
+      replaying = false;
+      error = null;
+      _snapshot = null;
+      _notify();
+      unawaited(_readSnapshot());
+      _snapshotTimer?.cancel();
+      _snapshotTimer = Timer.periodic(snapshotEvery, (_) => _readSnapshot());
     } catch (e) {
       error = '$e';
       phase = AgentPhase.reconnecting;
       replaying = false;
       _notify();
+    }
+  }
+
+  /// One read of the screen text; redraws only when it changed. A failed read
+  /// keeps the last text: a drop shows through [state].
+  Future<void> _readSnapshot() async {
+    if (_reading || _disposed || phase == AgentPhase.reconnecting) return;
+    _reading = true;
+    try {
+      final text = await conn.read(terminalId, lines: 200);
+      if (_disposed || text == _snapshot) return;
+      _snapshot = text;
+      terminal.write(
+        '\x1b[2J\x1b[3J\x1b[H${text.replaceAll('\r\n', '\n').replaceAll('\n', '\r\n')}',
+      );
+    } catch (_) {
+      // Keep the last text.
+    } finally {
+      _reading = false;
     }
   }
 
@@ -205,6 +244,8 @@ class AgentController extends ChangeNotifier {
 
   Future<void> _detach() async {
     _settle?.cancel();
+    _snapshotTimer?.cancel();
+    _snapshotTimer = null;
     _replayTimer?.cancel();
     // Not awaited: cancelling must never hold up the next attach.
     unawaited(_bytesSub?.cancel());
