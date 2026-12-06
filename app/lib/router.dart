@@ -108,15 +108,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/machines/scan',
-        pageBuilder: (_, state) {
-          final link = _linkParam(state.uri);
-          // Keyed by the link: a new link arriving while this page is open
-          // (a warm start) builds a fresh screen, which asks to confirm.
-          return HxSharedAxisPage(
-            key: state.pageKey,
-            child: ScanScreen(key: ValueKey(link), initialLink: link),
-          );
-        },
+        pageBuilder: (_, state) => HxSharedAxisPage(
+          key: state.pageKey,
+          child: ScanScreen(initialLink: _linkParam(state.uri)),
+        ),
       ),
       GoRoute(
         path: '/settings/theme',

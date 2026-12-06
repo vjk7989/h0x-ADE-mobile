@@ -101,6 +101,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   String? _lastRaw;
   int _cameraKey = 0;
 
+  /// The open confirm sheet, if any, and a counter that retires a sheet's
+  /// answer when a newer link replaced it.
+  ModalRoute<bool>? _sheet;
+  int _round = 0;
+
   @override
   void initState() {
     super.initState();
@@ -108,6 +113,44 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     if (first != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _onCode(first, decoded: true));
     }
+  }
+
+  @override
+  void didUpdateWidget(ScanScreen old) {
+    super.didUpdateWidget(old);
+    final next = widget.initialLink;
+    if (next == null || next == old.initialLink) return;
+    // A new link while this screen is open (a warm start): drop the old
+    // sheet and ask about the new link. Not now: this is a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _round++;
+      _closeSheet();
+      setState(() {
+        _asking = false;
+        _lastRaw = null;
+      });
+      _onCode(next, decoded: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _round++;
+    final sheet = _sheet;
+    if (sheet != null) scheduleMicrotask(() => _remove(sheet));
+    super.dispose();
+  }
+
+  void _closeSheet() {
+    final sheet = _sheet;
+    if (sheet != null) _remove(sheet);
+  }
+
+  void _remove(ModalRoute<bool> sheet) {
+    final nav = sheet.navigator;
+    if (sheet.isActive && nav != null && nav.mounted) nav.removeRoute(sheet);
+    if (_sheet == sheet) _sheet = null;
   }
 
   /// A pairing link from the clipboard goes the same way as a scanned QR.
@@ -139,6 +182,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       _error = null;
     });
     final c = context.hx.colors;
+    final round = ++_round;
+    final uri = Uri.parse(link.baseUrl);
+    final keyChanged = ref
+        .read(panelMachinesProvider)
+        .any((m) => m.baseUrl == link.baseUrl && m.fp != link.fp);
     final agreed = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: c.popover,
@@ -146,19 +194,22 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (ctx) => PanelPairSheet(
-        address: Uri.parse(link.baseUrl).host,
-        port: Uri.parse(link.baseUrl).hasPort ? Uri.parse(link.baseUrl).port : null,
-        notTailscale: !Uri.parse(link.baseUrl).host.toLowerCase().endsWith('.ts.net'),
-        keyChanged: ref
-            .read(panelMachinesProvider)
-            .any((m) => m.baseUrl == link.baseUrl && m.fp != link.fp),
-        fingerprint: link.fp,
-        onPair: () => Navigator.pop(ctx, true),
-        onCancel: () => Navigator.pop(ctx, false),
-      ),
+      builder: (ctx) {
+        _sheet = ModalRoute.of<bool>(ctx);
+        return PanelPairSheet(
+          address: uri.host,
+          port: uri.hasPort ? uri.port : null,
+          notTailscale: !uri.host.toLowerCase().endsWith('.ts.net'),
+          keyChanged: keyChanged,
+          fingerprint: link.fp,
+          onPair: () => Navigator.pop(ctx, true),
+          onCancel: () => Navigator.pop(ctx, false),
+        );
+      },
     );
-    if (!mounted) return;
+    // A newer link replaced this sheet, or the screen is gone: not our answer.
+    if (!mounted || round != _round) return;
+    _sheet = null;
     if (agreed != true) {
       setState(() {
         _asking = false;

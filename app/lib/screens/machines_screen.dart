@@ -510,7 +510,8 @@ class _MachineDetail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.hx.colors;
-    final word = stateWord(entry);
+    final live = entry.panel == null ? null : ref.watch(panelStateProvider(entry.info.id)).value;
+    final word = machineWord(entry, live);
     final wordColor = switch (word) {
       'online' => c.ok,
       'blocked' => c.blocked,
