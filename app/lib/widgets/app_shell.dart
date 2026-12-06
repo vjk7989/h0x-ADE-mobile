@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide Icon;
 
 import 'hx_icon_compat.dart';
@@ -85,5 +86,43 @@ class HxIconButton extends StatelessWidget {
         tooltip: label,
         constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
         onPressed: onPressed,
+      );
+}
+
+/// Opens the scan screen once per button: a second tap while that button's
+/// scan screen is open (a quick double tap) is ignored. Each button keeps its
+/// own opener, so nothing is shared between screens.
+class ScanOpener {
+  bool _open = false;
+
+  Future<void> open(BuildContext context) async {
+    if (_open) return;
+    _open = true;
+    try {
+      await context.push('/machines/scan');
+    } finally {
+      _open = false;
+    }
+  }
+}
+
+/// The small scan-QR icon at the top right of the main screens: opens the
+/// scan screen (the same route Add machine uses).
+class ScanQrAction extends StatefulWidget {
+  const ScanQrAction({super.key});
+
+  @override
+  State<ScanQrAction> createState() => _ScanQrActionState();
+}
+
+class _ScanQrActionState extends State<ScanQrAction> {
+  final _opener = ScanOpener();
+
+  @override
+  Widget build(BuildContext context) => HxIconButton(
+        key: const ValueKey('scan-qr-action'),
+        icon: Icons.qr_code_scanner,
+        label: 'Scan QR code',
+        onPressed: () => _opener.open(context),
       );
 }

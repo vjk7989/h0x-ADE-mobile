@@ -128,6 +128,7 @@ class _MachinesScreenState extends ConsumerState<MachinesScreen> {
                         ],
                       ),
                     ),
+                    const ScanQrAction(),
                     PopupMenuButton<String>(
                       tooltip: 'More options',
                       onSelected: (v) {
