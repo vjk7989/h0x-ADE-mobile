@@ -99,7 +99,9 @@ Future<GoRouter> _pump(
   return router;
 }
 
-String _path(GoRouter r) => r.routerDelegate.currentConfiguration.uri.path;
+/// The location on top of the stack. `currentConfiguration.uri` is not it: a
+/// `push` leaves that at the screen underneath, only the last match moves.
+String _path(GoRouter r) => r.routerDelegate.currentConfiguration.last.matchedLocation;
 
 /// The icon glyph: its nearest semantics node is the button's.
 Finder _glyph() => find.descendant(of: find.byKey(_icon), matching: find.byType(RichText)).first;
@@ -197,6 +199,7 @@ void main() {
           await t.pumpAndSettle();
           expect(t.takeException(), isNull);
           expect(_path(router), '/machines/scan');
+          expect(find.text('SCAN'), findsOneWidget);
         });
       }
     }
@@ -209,6 +212,7 @@ void main() {
       await t.tap(find.byKey(_emptyButton));
       await t.pumpAndSettle();
       expect(_path(router), '/machines/scan');
+      expect(find.text('SCAN'), findsOneWidget);
     });
   });
 
@@ -242,6 +246,7 @@ void main() {
       await t.tap(find.byKey(_icon));
       await t.pumpAndSettle();
       expect(_path(router), '/machines/scan');
+      expect(find.text('SCAN'), findsOneWidget);
     });
 
     testWidgets('scan is pushed: back returns to the screen it came from', (t) async {
@@ -291,6 +296,7 @@ void main() {
         await t.tap(find.byKey(_icon, skipOffstage: false), warnIfMissed: false);
         await t.pump(const Duration(milliseconds: 500));
         expect(_path(router), at, reason: 'a tap under the lock does nothing');
+        expect(find.text('SCAN', skipOffstage: false), findsNothing);
         h.dispose();
       });
 
