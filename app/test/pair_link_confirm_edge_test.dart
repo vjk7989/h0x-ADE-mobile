@@ -12,6 +12,7 @@ import 'package:hyperox/data/panel_machines_repo.dart';
 import 'package:hyperox/router.dart';
 import 'package:hyperox/screens/scan_screen.dart';
 import 'package:hyperox/state/connections.dart';
+import 'package:hyperox/state/ssh.dart' show secretStoreProvider;
 import 'package:hyperox/theme/theme_controller.dart';
 import 'package:hyperox/theme/themes.dart';
 import 'package:hyperox/widgets/code_rain.dart';
