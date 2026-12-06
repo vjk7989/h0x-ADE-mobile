@@ -89,27 +89,40 @@ class HxIconButton extends StatelessWidget {
       );
 }
 
-bool _scanOpen = false;
+/// Opens the scan screen once per button: a second tap while that button's
+/// scan screen is open (a quick double tap) is ignored. Each button keeps its
+/// own opener, so nothing is shared between screens.
+class ScanOpener {
+  bool _open = false;
 
-/// Opens the scan screen once: a second tap before the next frame (a quick
-/// double tap) is ignored. After that frame the scan screen covers the button.
-void openScan(BuildContext context) {
-  if (_scanOpen) return;
-  _scanOpen = true;
-  WidgetsBinding.instance.addPostFrameCallback((_) => _scanOpen = false);
-  context.push('/machines/scan');
+  Future<void> open(BuildContext context) async {
+    if (_open) return;
+    _open = true;
+    try {
+      await context.push('/machines/scan');
+    } finally {
+      _open = false;
+    }
+  }
 }
 
 /// The small scan-QR icon at the top right of the main screens: opens the
 /// scan screen (the same route Add machine uses).
-class ScanQrAction extends StatelessWidget {
+class ScanQrAction extends StatefulWidget {
   const ScanQrAction({super.key});
+
+  @override
+  State<ScanQrAction> createState() => _ScanQrActionState();
+}
+
+class _ScanQrActionState extends State<ScanQrAction> {
+  final _opener = ScanOpener();
 
   @override
   Widget build(BuildContext context) => HxIconButton(
         key: const ValueKey('scan-qr-action'),
         icon: Icons.qr_code_scanner,
         label: 'Scan QR code',
-        onPressed: () => openScan(context),
+        onPressed: () => _opener.open(context),
       );
 }

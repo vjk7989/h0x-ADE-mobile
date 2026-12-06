@@ -29,6 +29,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
   /// Rows whose approve/deny is on its way: a second tap is ignored.
   final _busy = <String>{};
 
+  /// The empty-state Scan QR code button: a quick double tap opens it once.
+  final _scanOpener = ScanOpener();
+
   void _open(BuildContext context, InboxItem item) {
     ref.read(inboxProvider).markRead(item);
     context.push(
@@ -150,7 +153,7 @@ class _Empty extends StatelessWidget {
               label: 'Scan QR code',
               icon: Icons.qr_code_scanner,
               kind: HxButtonKind.primary,
-              onPressed: () => openScan(context),
+              onPressed: () => _scanOpener.open(context),
             ),
           ],
           if (canStart) ...[
