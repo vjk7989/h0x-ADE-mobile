@@ -45,6 +45,18 @@ String stateWord(MachineEntry e) {
   return 'offline';
 }
 
+/// The state word of any row. A paired computer's word comes from its live
+/// connection ([live], null before the first state); every other row uses
+/// [stateWord]. The rows and the header count both use this.
+String machineWord(MachineEntry e, ConnState? live) {
+  if (e.panel == null) return stateWord(e);
+  if (live is KeyChanged) return 'key changed';
+  if (live is ScanAgain) return 'scan again';
+  if (live is Ready) return 'online';
+  if (live is Failed) return 'offline';
+  return 'connecting';
+}
+
 /// The row's one screen-reader sentence: name, OS, mode, state.
 String rowLabel(MachineEntry e) {
   final word = stateWord(e);
@@ -84,7 +96,16 @@ class _MachinesScreenState extends ConsumerState<MachinesScreen> {
     final account = [for (final e in entries) if (e.ssh == null && e.panel == null) e];
     final paired = [for (final e in entries) if (e.panel != null) e];
     final ssh = [for (final e in entries) if (e.ssh != null) e];
-    final online = entries.where((e) => stateWord(e) == 'online').length;
+    final online = entries
+        .where(
+          (e) =>
+              machineWord(
+                e,
+                e.panel == null ? null : ref.watch(panelStateProvider(e.info.id)).value,
+              ) ==
+              'online',
+        )
+        .length;
     final wide = MediaQuery.sizeOf(context).width >= kRailBreakpoint;
     MachineEntry? picked;
     for (final e in entries) {
@@ -489,7 +510,8 @@ class _MachineDetail extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.hx.colors;
-    final word = stateWord(entry);
+    final live = entry.panel == null ? null : ref.watch(panelStateProvider(entry.info.id)).value;
+    final word = machineWord(entry, live);
     final wordColor = switch (word) {
       'online' => c.ok,
       'blocked' => c.blocked,
@@ -709,17 +731,7 @@ class _MachineRow extends ConsumerWidget {
     final live = isPanel ? ref.watch(panelStateProvider(entry.info.id)).value : null;
     final keyChanged = live is KeyChanged;
     final scanAgain = live is ScanAgain || keyChanged;
-    final word = !isPanel
-        ? stateWord(entry)
-        : keyChanged
-            ? 'key changed'
-            : scanAgain
-            ? 'scan again'
-            : live is Ready
-                ? 'online'
-                : live is Failed
-                    ? 'offline'
-                    : 'connecting';
+    final word = machineWord(entry, live);
     final wordColor = switch (word) {
       'online' => c.ok,
       'blocked' || 'scan again' || 'key changed' => c.blocked,

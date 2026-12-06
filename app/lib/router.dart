@@ -108,8 +108,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/machines/scan',
-        pageBuilder: (_, state) =>
-            HxSharedAxisPage(
+        pageBuilder: (_, state) => HxSharedAxisPage(
           key: state.pageKey,
           child: ScanScreen(initialLink: _linkParam(state.uri)),
         ),
