@@ -482,7 +482,7 @@ void main() {
       expect(ids(fresh), ['x', 'a', 'y']);
     });
 
-    test('a reused id listed after a duplicate still takes the first old position', () async {
+    test('a reused id listed after a duplicate keeps its own position (decided 2026-12-06)', () async {
       final (c, store, _) = await _make(stored([
         at('b', 'https://b.example'),
         at('x', 'https://x.example', f: 'OTHER'),
@@ -490,7 +490,7 @@ void main() {
       ]));
       secrets(store, ['b', 'x', 'a']);
       await c.read(panelMachinesProvider.notifier).replace(['a', 'b'], at('a', newUrl), _s);
-      expect(ids(c), ['a', 'x']);
+      expect(ids(c), ['x', 'a']);
       expect(store.map.keys.where((k) => k.contains('.b.')), isEmpty);
       expect(store.map['hyperox.panel.a.token.v1'], 'tok');
     });
