@@ -99,13 +99,18 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
               final online = state.machines.any((m) => !m.offline);
               children.add(_Empty(
                 canStart: online,
+                canScan: state.machines.isEmpty,
                 onStart: () => context.go('/spaces'),
               ));
             }
           }
           return Column(
             children: [
-              ScreenHeader(title: 'Sessions', subtitle: subtitle),
+              ScreenHeader(
+                title: 'Sessions',
+                subtitle: subtitle,
+                actions: const [ScanQrAction()],
+              ),
               Expanded(
                 child: HxRefresh(
                   onRefresh: controller.refresh,
@@ -121,8 +126,9 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
 }
 
 class _Empty extends StatelessWidget {
-  const _Empty({required this.canStart, required this.onStart});
+  const _Empty({required this.canStart, required this.canScan, required this.onStart});
   final bool canStart;
+  final bool canScan;
   final VoidCallback onStart;
 
   @override
@@ -137,6 +143,16 @@ class _Empty extends StatelessWidget {
             textAlign: TextAlign.center,
             style: HxType.body.copyWith(color: c.muted),
           ),
+          if (canScan) ...[
+            const SizedBox(height: 20),
+            HxButton(
+              key: const ValueKey('scan-qr-empty'),
+              label: 'Scan QR code',
+              icon: Icons.qr_code_scanner,
+              kind: HxButtonKind.primary,
+              onPressed: () => context.push('/machines/scan'),
+            ),
+          ],
           if (canStart) ...[
             const SizedBox(height: 20),
             HxButton(

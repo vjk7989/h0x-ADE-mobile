@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide Icon;
 
 import 'hx_icon_compat.dart';
@@ -85,5 +86,19 @@ class HxIconButton extends StatelessWidget {
         tooltip: label,
         constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
         onPressed: onPressed,
+      );
+}
+
+/// The small scan-QR icon at the top right of the main screens: opens the
+/// scan screen (the same route Add machine uses).
+class ScanQrAction extends StatelessWidget {
+  const ScanQrAction({super.key});
+
+  @override
+  Widget build(BuildContext context) => HxIconButton(
+        key: const ValueKey('scan-qr-action'),
+        icon: Icons.qr_code_scanner,
+        label: 'Scan QR code',
+        onPressed: () => context.push('/machines/scan'),
       );
 }
