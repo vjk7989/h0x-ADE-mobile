@@ -104,6 +104,7 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
                 canStart: online,
                 canScan: state.machines.isEmpty,
                 onStart: () => context.go('/spaces'),
+                onScan: () => _scanOpener.open(context),
               ));
             }
           }
@@ -129,10 +130,11 @@ class _SessionsScreenState extends ConsumerState<SessionsScreen> {
 }
 
 class _Empty extends StatelessWidget {
-  const _Empty({required this.canStart, required this.canScan, required this.onStart});
+  const _Empty({required this.canStart, required this.canScan, required this.onStart, required this.onScan});
   final bool canStart;
   final bool canScan;
   final VoidCallback onStart;
+  final VoidCallback onScan;
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +155,7 @@ class _Empty extends StatelessWidget {
               label: 'Scan QR code',
               icon: Icons.qr_code_scanner,
               kind: HxButtonKind.primary,
-              onPressed: () => _scanOpener.open(context),
+              onPressed: onScan,
             ),
           ],
           if (canStart) ...[
