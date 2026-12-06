@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hyperox/conn/machine_directory.dart';
+import 'package:hyperox/conn/panel/panel_connection.dart' show PanelMachineConnection;
 import 'package:hyperox/conn/panel/panel_link.dart';
 import 'package:hyperox/conn/ssh/ssh_keys.dart';
 import 'package:hyperox/data/panel_machines_repo.dart';
 import 'package:hyperox/data/ssh_gateway.dart';
 import 'package:hyperox/screens/machines_screen.dart';
+import 'package:hyperox/state/connections.dart' show connectionsProvider;
 import 'package:hyperox/state/ssh.dart';
 import 'package:hyperox/theme/theme_controller.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,6 +52,13 @@ class _Store implements SecretStore {
     if (failDeletes.contains(key)) throw StateError('keystore delete');
     map.remove(key);
   }
+}
+
+/// Keeps writes but never has a secret to read: a live panel connection stops
+/// at "scan again" instead of reaching for the network.
+class _NoReadStore extends _Store {
+  @override
+  Future<String?> read(String key) async => null;
 }
 
 const _tok = 'hyperox.panel.p1.token.v1';
@@ -429,6 +438,141 @@ void main() {
       expect(find.text('Desk'), findsOneWidget);
       expect(find.text('devbox'), findsOneWidget);
       expect(find.textContaining('2 machines'), findsOneWidget);
+    });
+  });
+  // REPAIR-SAME: replace() keeps the reused id and the first old position.
+  group('REPAIR-SAME replace edges', () {
+    const fp = 'Q1tpzLkgbJanh6ADLP-gd6BvjEg5TUTEhUZJUZVfjWc';
+    const newUrl = 'https://pc.tail1234.ts.net:8377';
+    PanelMachine at(String id, String url, {String f = fp, String? name}) =>
+        PanelMachine(id: id, name: name ?? id, baseUrl: url, fp: f);
+    Map<String, Object> stored(List<PanelMachine> ms) => {
+      'panel.machines': jsonEncode([for (final m in ms) m.toJson()]),
+    };
+    void secrets(_Store s, List<String> ids) {
+      for (final id in ids) {
+        s.map['hyperox.panel.$id.token.v1'] = '${id}tok';
+        s.map['hyperox.panel.$id.key.v1'] = '${id}key';
+      }
+    }
+
+    List<String> ids(ProviderContainer c) => [for (final m in c.read(panelMachinesProvider)) m.id];
+
+    test('a reused id keeps its position, its secrets are overwritten, the duplicate is deleted', () async {
+      final (c, store, prefs) = await _make(stored([
+        at('x', 'https://x.example', f: 'OTHER'),
+        at('a', 'https://a.example'),
+        at('y', 'https://y.example', f: 'OTHER2'),
+        at('b', 'https://b.example'),
+      ]));
+      secrets(store, ['x', 'a', 'y', 'b']);
+      await c.read(panelMachinesProvider.notifier).replace(['a', 'b'], at('a', newUrl, name: 'pc'), _s);
+      expect(ids(c), ['x', 'a', 'y']);
+      expect(c.read(panelMachinesProvider)[1].baseUrl, newUrl);
+      expect(store.map['hyperox.panel.a.token.v1'], 'tok');
+      expect(store.map['hyperox.panel.a.key.v1'], 'a2V5');
+      expect(store.map.keys.where((k) => k.contains('.b.')), isEmpty);
+      expect(store.deletes, 2, reason: 'only the duplicate b is deleted, never the reused a');
+      // the order survives a restart
+      final fresh = ProviderContainer(overrides: [
+        sharedPrefsProvider.overrideWithValue(prefs),
+        secretStoreProvider.overrideWithValue(store),
+      ]);
+      addTearDown(fresh.dispose);
+      expect(ids(fresh), ['x', 'a', 'y']);
+    });
+
+    test('a reused id listed after a duplicate keeps its own position (decided 2026-12-06)', () async {
+      final (c, store, _) = await _make(stored([
+        at('b', 'https://b.example'),
+        at('x', 'https://x.example', f: 'OTHER'),
+        at('a', 'https://a.example'),
+      ]));
+      secrets(store, ['b', 'x', 'a']);
+      await c.read(panelMachinesProvider.notifier).replace(['a', 'b'], at('a', newUrl), _s);
+      expect(ids(c), ['x', 'a']);
+      expect(store.map.keys.where((k) => k.contains('.b.')), isEmpty);
+      expect(store.map['hyperox.panel.a.token.v1'], 'tok');
+    });
+
+    test('no old ids, or only unknown ones, appends at the end', () async {
+      final (c, store, _) = await _make(stored([at('x', 'https://x.example', f: 'OTHER')]));
+      secrets(store, ['x']);
+      final n = c.read(panelMachinesProvider.notifier);
+      await n.replace(const [], at('n1', newUrl), _s);
+      expect(ids(c), ['x', 'n1']);
+      await n.replace(['gone'], at('n2', 'https://n2.example'), _s);
+      expect(ids(c), ['x', 'n1', 'n2']);
+      expect(store.map['hyperox.panel.x.token.v1'], 'xtok');
+    });
+
+    test('a new id whose secret write fails deletes only its own half-written secrets', () async {
+      final (c, store, _) = await _make(stored([at('a', 'https://a.example')]));
+      secrets(store, ['a']);
+      store.failWrites.add('hyperox.panel.n.key.v1');
+      await expectLater(
+        c.read(panelMachinesProvider.notifier).replace(['a'], at('n', newUrl), _s),
+        throwsStateError,
+      );
+      expect(ids(c), ['a']);
+      expect(store.map, {'hyperox.panel.a.token.v1': 'atok', 'hyperox.panel.a.key.v1': 'akey'});
+    });
+
+    test('a reused id whose device key write fails keeps the old token and key together', () async {
+      final (c, store, prefs) = await _make(stored([at('a', 'https://a.example'), at('b', 'https://b.example')]));
+      secrets(store, ['a', 'b']);
+      final before = Map.of(store.map);
+      final raw = prefs.getString('panel.machines');
+      store.failWrites.add('hyperox.panel.a.key.v1');
+      await expectLater(
+        c.read(panelMachinesProvider.notifier).replace(['a', 'b'], at('a', newUrl), _s),
+        throwsStateError,
+      );
+      expect(ids(c), ['a', 'b']);
+      expect(c.read(panelMachinesProvider).first.baseUrl, 'https://a.example');
+      expect(prefs.getString('panel.machines'), raw);
+      expect(store.map, before, reason: 'the new token must not sit next to the old device key');
+    });
+
+    test('the queue keeps working after a failed replace', () async {
+      final (c, store, _) = await _make(stored([at('a', 'https://a.example')]));
+      secrets(store, ['a']);
+      final n = c.read(panelMachinesProvider.notifier);
+      store.failWrites.add('hyperox.panel.a.token.v1');
+      await expectLater(n.replace(['a'], at('a', newUrl), _s), throwsStateError);
+      store.failWrites.clear();
+      await n.replace(['a'], at('a', newUrl), _s);
+      expect(c.read(panelMachinesProvider).single.baseUrl, newUrl);
+    });
+
+    testWidgets('the Machines list shows one row and the header count after the update, '
+        'and the connection uses the new address', (tester) async {
+      final store = _NoReadStore();
+      await pumpGolden(
+        tester,
+        const Scaffold(body: MachinesScreen()),
+        stored: stored([
+          at('a', 'https://a.trycloudflare.com', name: 'Desk'),
+          at('b', 'https://b.trycloudflare.com', name: 'Desk 2'),
+        ]),
+        overrides: <Override>[
+          sshGatewayProvider.overrideWithValue(FakeGateway(fallback: FakeBehavior())),
+          secretStoreProvider.overrideWithValue(store),
+        ],
+      );
+      expect(find.textContaining('2 machines'), findsOneWidget);
+      final c = ProviderScope.containerOf(tester.element(find.byType(MachinesScreen)));
+      await c
+          .read(panelMachinesProvider.notifier)
+          .replace(['a', 'b'], at('a', newUrl, name: 'pc.tail1234.ts.net'), _s);
+      await tester.pumpAndSettle();
+      expect(find.text('Desk'), findsNothing);
+      expect(find.text('Desk 2'), findsNothing);
+      expect(find.text('pc.tail1234.ts.net'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^1 machine · ')), findsOneWidget);
+      expect(find.textContaining('2 machines'), findsNothing);
+      final panel = c.read(connectionsProvider).whereType<PanelMachineConnection>().single;
+      expect((panel.machine.id, panel.panel.baseUrl), ('a', newUrl));
     });
   });
 }

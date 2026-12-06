@@ -187,6 +187,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final keyChanged = ref
         .read(panelMachinesProvider)
         .any((m) => m.baseUrl == link.baseUrl && m.fp != link.fp);
+    final updates = ref
+        .read(panelMachinesProvider)
+        .where((m) => m.fp == link.fp && m.baseUrl != link.baseUrl)
+        .map((m) => Uri.parse(m.baseUrl).host)
+        .firstOrNull;
     final agreed = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: c.popover,
@@ -201,6 +206,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           port: uri.hasPort ? uri.port : null,
           notTailscale: !uri.host.toLowerCase().endsWith('.ts.net'),
           keyChanged: keyChanged,
+          updatesHost: updates,
           fingerprint: link.fp,
           onPair: () => Navigator.pop(ctx, true),
           onCancel: () => Navigator.pop(ctx, false),
@@ -229,13 +235,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final saved = ref.read(panelMachinesProvider);
     try {
       final p = await widget.pair(link, label: 'HyperOx phone');
-      // Scanning a computer that is already here replaces its old pairing,
-      // but only after the new one is saved.
+      // Scanning a computer that is already here (same address, or the same
+      // computer key at a new address) replaces its old pairing, keeping the
+      // id of the same-key row; only after the new one is saved.
+      final old = saved.where((m) => m.baseUrl == link.baseUrl || m.fp == link.fp).toList();
+      final same = old.where((m) => m.fp == link.fp).toList();
       try {
         await repo.replace(
-          [for (final o in saved.where((m) => m.baseUrl == link.baseUrl)) o.id],
+          [for (final o in old) o.id],
           PanelMachine(
-            id: 'p${DateTime.now().microsecondsSinceEpoch}',
+            id: same.isNotEmpty ? same.first.id : 'p${DateTime.now().microsecondsSinceEpoch}',
             name: Uri.parse(link.baseUrl).host,
             baseUrl: link.baseUrl,
             fp: link.fp,

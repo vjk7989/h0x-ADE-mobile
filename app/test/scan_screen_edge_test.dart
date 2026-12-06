@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,10 +19,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class _Store implements SecretStore {
   final map = <String, String>{};
+
+  /// Keys whose write throws, to fail a save part-way.
+  final failWrites = <String>{};
   @override
   Future<String?> read(String key) async => map[key];
   @override
-  Future<void> write(String key, String value) async => map[key] = value;
+  Future<void> write(String key, String value) async {
+    if (failWrites.contains(key)) throw StateError('keystore write');
+    map[key] = value;
+  }
   @override
   Future<void> delete(String key) async => map.remove(key);
 }
@@ -359,6 +366,236 @@ void main() {
         expect(find.text('Not a HyperOx pairing QR'), findsOneWidget, reason: raw);
         expect(find.text('Pair with this computer?'), findsNothing);
       }
+    });
+  });
+  // REPAIR-SAME: a computer whose key (fp) is already on the panel list is
+  // updated in place (same id, same position) instead of adding a row.
+  group('REPAIR-SAME same key at a new address', () {
+    const newUrl = 'https://pc.tail1234.ts.net:8377';
+    const newHost = 'pc.tail1234.ts.net';
+    String row(String id, String url, String fp, {String? name}) =>
+        '{"id":"$id","name":"${name ?? Uri.parse(url).host}","baseUrl":"$url","fp":"$fp"}';
+    Map<String, Object> rows(List<String> r) => {'panel.machines': '[${r.join(',')}]'};
+    void secrets(_Store s, List<String> ids) {
+      for (final id in ids) {
+        s.map['hyperox.panel.$id.token.v1'] = '${id}tok';
+        s.map['hyperox.panel.$id.key.v1'] = '${id}key';
+      }
+    }
+
+    String updates(String host) => 'Updates $host to the new address';
+    const keyChanged = "This computer's security key changed";
+
+    Future<void> tapVisible(WidgetTester tester, String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    List<String> savedIds(ProviderContainer c) => [
+      for (final m in jsonDecode(c.read(sharedPrefsProvider).getString('panel.machines')!) as List<Object?>)
+        (m! as Map<String, Object?>)['id']! as String,
+    ];
+
+    testWidgets('edge: two rows with the same key collapse into the first, at its position, '
+        'and the duplicate secrets are removed', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(tester, cam, stored: rows([
+        row('x', 'https://x.example', 'OTHER'),
+        row('a', 'https://a.trycloudflare.com', _fp),
+        row('y', 'https://y.example', 'OTHER2'),
+        row('b', 'https://b.trycloudflare.com', _fp),
+      ]));
+      secrets(store, ['x', 'a', 'y', 'b']);
+      await _scan(tester, cam, _link);
+      // Only the first same-key host is named, and the key did not change.
+      expect(find.text(updates('a.trycloudflare.com')), findsOneWidget);
+      expect(find.text(updates('b.trycloudflare.com')), findsNothing);
+      expect(find.text(keyChanged), findsNothing);
+      await tapVisible(tester, 'Pair this phone');
+      final all = c.read(panelMachinesProvider);
+      expect(all.map((m) => m.id), ['x', 'a', 'y']);
+      expect((all[1].baseUrl, all[1].name, all[1].fp, all[1].label), (newUrl, newHost, _fp, 'HyperOx phone'));
+      expect(savedIds(c), ['x', 'a', 'y']);
+      expect(store.map['hyperox.panel.a.token.v1'], 'tok');
+      expect(store.map['hyperox.panel.a.key.v1'], 'a2V5');
+      expect(store.map.keys.where((k) => k.contains('.b.')), isEmpty);
+      for (final id in ['x', 'y']) {
+        expect(store.map['hyperox.panel.$id.token.v1'], '${id}tok', reason: id);
+        expect(store.map['hyperox.panel.$id.key.v1'], '${id}key', reason: id);
+      }
+    });
+
+    testWidgets('edge: a same-key duplicate already at the new address is folded into the first row', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(tester, cam, stored: rows([
+        row('a', 'https://a.trycloudflare.com', _fp),
+        row('b', newUrl, _fp),
+      ]));
+      secrets(store, ['a', 'b']);
+      await _scan(tester, cam, _link);
+      expect(find.text(updates('a.trycloudflare.com')), findsOneWidget);
+      expect(find.text(keyChanged), findsNothing);
+      await tapVisible(tester, 'Pair this phone');
+      final m = c.read(panelMachinesProvider).single;
+      expect((m.id, m.baseUrl), ('a', newUrl));
+      expect(store.map.keys.where((k) => k.contains('.b.')), isEmpty);
+      expect(store.map['hyperox.panel.a.token.v1'], 'tok');
+    });
+
+    testWidgets('edge: a renamed row is named by its old host on the sheet and takes the new name', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(tester, cam, stored: rows([
+        row('a', 'https://a.trycloudflare.com', _fp, name: 'Work PC'),
+      ]));
+      secrets(store, ['a']);
+      await _scan(tester, cam, _link);
+      expect(find.text(updates('a.trycloudflare.com')), findsOneWidget);
+      expect(find.textContaining('Updates Work PC'), findsNothing);
+      await tapVisible(tester, 'Pair this phone');
+      final m = c.read(panelMachinesProvider).single;
+      expect((m.id, m.name, m.baseUrl), ('a', newHost, newUrl));
+    });
+
+    testWidgets('edge: the key compares exactly, a case difference is another computer', (tester) async {
+      final cam = _Cam();
+      final lower = _fp.toLowerCase();
+      expect(lower, isNot(_fp));
+      final (c, store) = await _pump(tester, cam, stored: rows([
+        row('a', 'https://a.trycloudflare.com', lower),
+      ]));
+      secrets(store, ['a']);
+      await _scan(tester, cam, _link);
+      expect(find.textContaining('Updates '), findsNothing);
+      await tapVisible(tester, 'Pair this phone');
+      final all = c.read(panelMachinesProvider);
+      expect(all, hasLength(2));
+      expect((all.first.id, all.first.baseUrl, all.first.fp), ('a', 'https://a.trycloudflare.com', lower));
+      expect(all.last.id, isNot('a'));
+      expect(store.map['hyperox.panel.a.token.v1'], 'atok');
+    });
+
+    testWidgets('edge: spaces around the key in the link are trimmed, so it still matches', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(tester, cam, stored: rows([
+        row('a', 'https://a.trycloudflare.com', _fp),
+      ]));
+      secrets(store, ['a']);
+      await _scan(tester, cam, '$newUrl/#pair=CODE&fp=%20$_fp%09');
+      expect(find.text(updates('a.trycloudflare.com')), findsOneWidget);
+      await tapVisible(tester, 'Pair this phone');
+      final m = c.read(panelMachinesProvider).single;
+      expect((m.id, m.baseUrl, m.fp), ('a', newUrl, _fp));
+    });
+
+    testWidgets('edge: a same-key row and another key at the new address: both warnings, one row left', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(tester, cam, stored: rows([
+        row('a', 'https://a.trycloudflare.com', _fp),
+        row('y', 'https://y.example', 'OTHER2'),
+        row('b', newUrl, 'OTHER'),
+      ]));
+      secrets(store, ['a', 'y', 'b']);
+      await _scan(tester, cam, _link);
+      expect(find.text(keyChanged), findsOneWidget);
+      expect(find.text(updates('a.trycloudflare.com')), findsOneWidget);
+      await tapVisible(tester, 'Pair this phone');
+      final all = c.read(panelMachinesProvider);
+      expect(all.map((m) => m.id), ['a', 'y']);
+      expect((all.first.baseUrl, all.first.fp), (newUrl, _fp));
+      expect(store.map.keys.where((k) => k.contains('.b.')), isEmpty);
+      expect(store.map['hyperox.panel.a.token.v1'], 'tok');
+      expect(store.map['hyperox.panel.y.token.v1'], 'ytok');
+    });
+
+    testWidgets('edge: cancelling at the sheet changes nothing and does not pair', (tester) async {
+      final cam = _Cam();
+      var pairs = 0;
+      final (c, store) = await _pump(
+        tester,
+        cam,
+        pair: (l, {required label}) async {
+          pairs++;
+          return _pairing();
+        },
+        stored: rows([
+          row('a', 'https://a.trycloudflare.com', _fp),
+          row('b', 'https://b.trycloudflare.com', _fp),
+        ]),
+      );
+      secrets(store, ['a', 'b']);
+      final before = [for (final m in c.read(panelMachinesProvider)) m.toJson()];
+      final secretsBefore = Map.of(store.map);
+      await _scan(tester, cam, _link);
+      expect(find.text(updates('a.trycloudflare.com')), findsOneWidget);
+      await tapVisible(tester, 'Cancel');
+      expect(pairs, 0);
+      expect([for (final m in c.read(panelMachinesProvider)) m.toJson()], before);
+      expect(store.map, secretsBefore);
+    });
+
+    testWidgets('edge: a refused pairing leaves both same-key rows and all their secrets', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(
+        tester,
+        cam,
+        pair: (l, {required label}) async => throw const PanelPairException('wrong or used pairing code'),
+        stored: rows([
+          row('a', 'https://a.trycloudflare.com', _fp),
+          row('b', 'https://b.trycloudflare.com', _fp),
+        ]),
+      );
+      secrets(store, ['a', 'b']);
+      final secretsBefore = Map.of(store.map);
+      await _scan(tester, cam, _link);
+      await tapVisible(tester, 'Pair this phone');
+      expect(find.text('The computer refused to pair'), findsOneWidget);
+      expect(c.read(panelMachinesProvider).map((m) => (m.id, m.baseUrl)), [
+        ('a', 'https://a.trycloudflare.com'),
+        ('b', 'https://b.trycloudflare.com'),
+      ]);
+      expect(store.map, secretsBefore);
+    });
+
+    testWidgets('edge: the first secret write failing on update keeps the list and every secret', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(tester, cam, stored: rows([
+        row('a', 'https://a.trycloudflare.com', _fp),
+        row('b', 'https://b.trycloudflare.com', _fp),
+      ]));
+      secrets(store, ['a', 'b']);
+      final secretsBefore = Map.of(store.map);
+      store.failWrites.add('hyperox.panel.a.token.v1');
+      await _scan(tester, cam, _link);
+      await tapVisible(tester, 'Pair this phone');
+      expect(find.text('Could not save the pairing'), findsOneWidget);
+      expect(c.read(panelMachinesProvider).map((m) => (m.id, m.baseUrl)), [
+        ('a', 'https://a.trycloudflare.com'),
+        ('b', 'https://b.trycloudflare.com'),
+      ]);
+      expect(savedIds(c), ['a', 'b']);
+      expect(store.map, secretsBefore);
+    });
+
+    testWidgets('edge: the device key write failing on update keeps the old token and key together', (tester) async {
+      final cam = _Cam();
+      final (c, store) = await _pump(tester, cam, stored: rows([
+        row('a', 'https://a.trycloudflare.com', _fp),
+        row('b', 'https://b.trycloudflare.com', _fp),
+      ]));
+      secrets(store, ['a', 'b']);
+      final secretsBefore = Map.of(store.map);
+      store.failWrites.add('hyperox.panel.a.key.v1');
+      await _scan(tester, cam, _link);
+      await tapVisible(tester, 'Pair this phone');
+      // The screen promises "Any earlier pairing was kept".
+      expect(find.text('Could not save the pairing'), findsOneWidget);
+      expect(c.read(panelMachinesProvider).map((m) => (m.id, m.baseUrl)), [
+        ('a', 'https://a.trycloudflare.com'),
+        ('b', 'https://b.trycloudflare.com'),
+      ]);
+      expect(store.map, secretsBefore, reason: 'a half-written update must not leave the new token with the old key');
     });
   });
 }
