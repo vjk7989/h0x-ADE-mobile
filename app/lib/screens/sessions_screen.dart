@@ -150,7 +150,7 @@ class _Empty extends StatelessWidget {
               label: 'Scan QR code',
               icon: Icons.qr_code_scanner,
               kind: HxButtonKind.primary,
-              onPressed: () => context.push('/machines/scan'),
+              onPressed: () => openScan(context),
             ),
           ],
           if (canStart) ...[

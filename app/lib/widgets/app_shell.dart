@@ -89,6 +89,17 @@ class HxIconButton extends StatelessWidget {
       );
 }
 
+bool _scanOpen = false;
+
+/// Opens the scan screen once: a second tap before the next frame (a quick
+/// double tap) is ignored. After that frame the scan screen covers the button.
+void openScan(BuildContext context) {
+  if (_scanOpen) return;
+  _scanOpen = true;
+  WidgetsBinding.instance.addPostFrameCallback((_) => _scanOpen = false);
+  context.push('/machines/scan');
+}
+
 /// The small scan-QR icon at the top right of the main screens: opens the
 /// scan screen (the same route Add machine uses).
 class ScanQrAction extends StatelessWidget {
@@ -99,6 +110,6 @@ class ScanQrAction extends StatelessWidget {
         key: const ValueKey('scan-qr-action'),
         icon: Icons.qr_code_scanner,
         label: 'Scan QR code',
-        onPressed: () => context.push('/machines/scan'),
+        onPressed: () => openScan(context),
       );
 }
