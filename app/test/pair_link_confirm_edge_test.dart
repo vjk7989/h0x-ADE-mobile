@@ -327,7 +327,6 @@ void main() {
       for (final inner in [
         'not a link',
         'https://pc.tail1234.ts.net:8377/',
-        'https://example.com/#pair=CODE&fp=$_fp',
         'hyperox://pair?link=${Uri.encodeComponent(_link)}',
       ]) {
         final run = await _pump(tester, initial: '/machines');
@@ -337,6 +336,20 @@ void main() {
         expect(find.byType(HxBanner), findsOneWidget, reason: inner);
         expect(run.pairs, isEmpty, reason: inner);
       }
+    });
+
+    // Any https host is a pairing link by design (a Cloudflare tunnel or the person's own domain,
+    // panel_link.dart): the sheet warns it is not a tailnet address, and only the tap pairs.
+    testWidgets('edge: a public https pairing link asks with the not-tailnet warning and pairs only on the tap', (tester) async {
+      final run = await _pump(tester, initial: '/machines');
+      await run.push(tester, _wrap('https://example.com/#pair=CODE&fp=$_fp'));
+      expect(tester.takeException(), isNull);
+      expect(find.text(_ask), findsOneWidget);
+      expect(find.text('Pairs with the computer whose key is in this QR'), findsOneWidget);
+      expect(run.pairs, isEmpty);
+      await tester.tap(find.text(_pairTap));
+      await tester.pumpAndSettle();
+      expect(run.pairs, hasLength(1));
     });
 
     testWidgets('edge: a link with no computer key (fp) shows the existing error and never pairs', (tester) async {
